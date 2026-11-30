@@ -2472,7 +2472,7 @@ function learningMaterialControl(m){
   return `<button type="button" class="text-button ${m.hidden_at?'':'course-remove-button'}" data-action="learningRemovalForm" data-id="${esc(m.id)}">${m.hidden_at?'Restore':'Delete from SPACE'}</button>`;
 }
 const suggestedLearningWebsites=[
-  {title:'Learn Arduino: RGB LED lesson',url:'https://learn-arduino-red.vercel.app/#rgb',hosts:['learn-arduino-red.vercel.app'],logo:'assets/learning-tools/learn-arduino.png'},
+  {title:'Learn Arduino: RGB LED lesson',name:'Learn Arduino',url:'https://learn-arduino-red.vercel.app/#rgb',hosts:['learn-arduino-red.vercel.app'],logo:'assets/learning-tools/learn-arduino.png'},
   {title:'Cirkit Designer',url:'https://app.cirkitdesigner.com/',hosts:['app.cirkitdesigner.com','cirkitdesigner.com','www.cirkitdesigner.com','docs.cirkitdesigner.com'],logo:'assets/learning-tools/cirkit-designer.png'},
   {title:'BenchTwin',url:'https://benchtwin.com/',hosts:['benchtwin.com'],logo:'assets/learning-tools/benchtwin.png'}
 ];
@@ -2488,22 +2488,34 @@ function learningWebsite(value){
     return {href:url.href,host:url.host,tool};
   }catch{return null;}
 }
-function learningToolLogo(tool){
-  return tool?`<img class="learning-tool-logo" src="${esc(tool.logo)}" width="24" height="24" decoding="async" alt="">`:'';
+function learningToolCardContent(tool,href){
+  const url=new URL(href);
+  const shortUrl=url.host+(url.pathname==='/'&&!url.hash?'':url.pathname)+url.hash;
+  return `<span class="learning-tool-frame"><img class="learning-tool-logo" src="${esc(tool.logo)}" width="72" height="72" decoding="async" alt=""></span><span class="learning-tool-name">${esc(tool.name||tool.title)}</span><span class="learning-tool-url">${esc(shortUrl)} <span aria-hidden="true">↗</span></span>`;
+}
+function learningToolCardLink(website,title){
+  const {tool,href}=website;
+  const name=tool.name||tool.title;
+  const topic=title&&title!==name?title+' — '+name:name;
+  return `<a class="learning-tool-card" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc('Open '+topic+' in a new tab')}">${learningToolCardContent(tool,href)}</a>`;
 }
 function learningResourceLink(value,label){
   const href=cleanUrl(value);
   if(!href)return '';
-  const tool=learningWebsite(href)?.tool;
-  return `<a class="link${tool?' learning-tool-link':''}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${learningToolLogo(tool)}${tool?esc(tool.title)+' · ':''}${esc(label)}</a>`;
+  const website=learningWebsite(href);
+  return website?.tool?learningToolCardLink(website):`<a class="link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
 }
 function materialRow(m,allowManage=false){
   const drive=googleDriveMaterial(m.drive_url);
   const website=learningWebsite(m.external_url);
+  if(website?.tool&&!m.hidden_at){
+    const toolName=website.tool.name||website.tool.title;
+    return `<div class="learning-row learning-row-tool">${learningToolCardLink(website,m.title)}<div><span class="tag blue">Website</span>${m.title===toolName?'':`<strong>${esc(m.title)}</strong>`}<small>${date(m.created_at)}</small>${m.description?`<p>${esc(m.description)}</p>`:''}</div>${allowManage===true?learningMaterialControl(m):''}</div>`;
+  }
   const label=m.external_url?(website?esc(website.host):'Link unavailable')
     :drive?(drive.preview?'Google Drive':'Google Drive folder'):m.drive_url?'Link unavailable':esc(m.file_name)+' · '+fileSize(m.file_size);
   const action=m.hidden_at?'<span class="tag gold">Hidden</span>':m.external_url
-    ?(website?`<div class="drive-material-actions learning-drive-links"><a class="link${website.tool?' learning-tool-link':''}" href="${esc(website.href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc('Open '+m.title+' in a new tab')}">${learningToolLogo(website.tool)}Open website ↗</a></div>`:'')
+    ?(website?`<div class="drive-material-actions learning-drive-links"><a class="link" href="${esc(website.href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc('Open '+m.title+' in a new tab')}">Open website ↗</a></div>`:'')
     :m.drive_url
     ?(drive?`<div class="drive-material-actions learning-drive-links"><a class="link" href="${esc(drive.open)}" target="_blank" rel="noopener noreferrer">Open in Google Drive</a>${drive.preview?`<button type="button" class="text-button" data-action="viewDriveMaterial" data-id="${esc(m.id)}">Preview in SPACE</button>`:''}</div>`:'')
     :`<button class="text-button" data-action="downloadLearning" data-id="${esc(m.id)}">Download ↓</button>`;
@@ -2564,8 +2576,8 @@ function learningMaterialEditor(courseId='',source='upload'){
       <div class="field" data-learning-source-panel="website"${website?'':' hidden'}>
         <label for="external_url">Website URL</label><input id="external_url" name="external_url" type="url" maxlength="2000" placeholder="https://example.com/lesson" aria-describedby="websiteLinkHint" ${website?'required':'disabled'}>
         <p class="hint" id="websiteLinkHint">Paste an HTTPS link. Students will open the website in a new tab.</p>
-        <details><summary>Suggested Electronics &amp; Robotics tools</summary><div class="drive-material-actions">
-          ${suggestedLearningWebsites.map((item,i)=>`<button type="button" class="button button-outline button-sm learning-tool-link" data-action="learningWebsiteSuggestion" data-index="${i}">${learningToolLogo(item)}${esc(item.title)}</button>`).join('')}
+        <details><summary>Suggested Electronics &amp; Robotics tools</summary><div class="learning-tool-suggestions">
+          ${suggestedLearningWebsites.map((item,i)=>`<button type="button" class="learning-tool-card" data-action="learningWebsiteSuggestion" data-index="${i}" aria-label="${esc('Use link for '+item.title)}">${learningToolCardContent(item,item.url)}</button>`).join('')}
         </div></details>
       </div>
       ${field('Title','title')}
