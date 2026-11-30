@@ -193,5 +193,63 @@ try{
   assert.equal(await count('space_shop_receipts','order_id=$1',[oo]),1);assert.equal(await count('space_shop_stock_moves',"order_id=$1 and kind='collected'",[oo]),1);const o=await rpc(1,'space_shop_order',{p_order:oo});assert.equal(await count('finance_entries','id=$1',[o.finance_entry_id]),1);assert.equal((await db.query('select on_hand from space_shop_variants where id=$1',[vv])).rows[0].on_hand,4);
  });
  await check('A closed finance period rolls collection and stock movements back together',async()=>{const pp=await product('Synthetic closed-period item'),vv=await option(pp,5),oo=await buy(40,vv);await db.query("insert into finance_monthly_reviews(month,opening_balance,income,expense,closing_balance,actual_balance,difference,approved_count,rejected_count,note,reviewed_by) values(date_trunc('month',current_date)::date,0,0,0,0,0,0,0,0,'Synthetic closed period for rollback check',$1)",[uuid(1)]);await denied(()=>act(1,oo,'collected','SYNTHETIC-CLOSED'),/period is closed/i);const o=await rpc(1,'space_shop_order',{p_order:oo}),r=(await db.query('select * from space_shop_variants where id=$1',[vv])).rows[0];assert.equal(o.status,'pending');assert.equal(o.finance_entry_id,null);assert.equal(r.on_hand,5);assert.equal(r.reserved,1);assert.equal(await count('space_shop_stock_moves',"order_id=$1 and kind='collected'",[oo]),0);});
+ const printingMigration=fs.readFileSync(new URL('../supabase/migrations/20261130000000_shop_3d_printing.sql',import.meta.url),'utf8');
+ const printArgs={p_token:crypto.randomUUID(),p_title:'Sensor enclosure',p_details:'100×60×30 mm housing with screw holes.',p_quantity:3,p_model_url:'https://drive.google.com/file/d/synthetic/view?x=1&y=2'};
+ let printId;
+ const printUpdate=(n,status,extra={})=>rpc(n,'space_print_update',{p_id:printId,p_status:status,...extra});
+ await check('3D print submissions are private, idempotent and restricted to approved club members',async()=>{
+  await db.query(printingMigration);
+  await denied(()=>rpc(13,'space_print_request',printArgs));
+  await denied(()=>rpc(61,'space_print_request',{...printArgs,p_model_url:'https://drive.google.com@foreign.invalid/path'}),/HTTPS model/);
+  printId=await rpc(61,'space_print_request',printArgs);
+  assert.equal(await rpc(61,'space_print_request',printArgs),printId);
+  await denied(()=>rpc(61,'space_print_request',{...printArgs,p_quantity:4}),/already received/);
+  for(const table of ['space_print_requests','space_print_events'])assert.equal((await as(62,'select * from '+table)).rows.length,0);
+  assert.equal((await as(61,'select * from space_print_requests')).rows[0].model_url,printArgs.p_model_url);
+  assert.equal((await as(1,'select * from space_print_requests')).rows[0].requester_id,uuid(61));
+  assert.equal(await count('notifications',"target_type='shop_print' and target_id=$1 and user_id=$2",[printId,uuid(1)]),1);
+  await db.query('update public.space_shop_settings set is_open=false');
+  try{await denied(()=>rpc(61,'space_print_request',{...printArgs,p_token:crypto.randomUUID()}),/closed/);}finally{await db.query('update public.space_shop_settings set is_open=true');}
+ });
+ await check('Only the admin sets the price and only the requester accepts it before printing',async()=>{
+  await denied(()=>printUpdate(61,'quoted',{p_quote:4250,p_note:'Collect on Saturday'}));
+  await denied(()=>printUpdate(1,'quoted',{p_quote:0,p_note:'Collect on Saturday'}),/total quote/);
+  await printUpdate(1,'quoted',{p_quote:4250,p_note:'Collect on Saturday'});
+  await denied(()=>printUpdate(1,'printing'),/already changed/);
+  await denied(()=>printUpdate(62,'accepted'));
+  await denied(()=>printUpdate(1,'accepted'),/only the requester/i);
+  await printUpdate(61,'accepted');await printUpdate(61,'accepted');
+  await printUpdate(1,'printing');await printUpdate(1,'ready',{p_note:'Collect from the club desk.'});await printUpdate(1,'completed');
+  const row=(await as(61,'select status,quote_cents from space_print_requests where id=$1',[printId])).rows[0];
+  assert.deepEqual(row,{status:'completed',quote_cents:4250});
+  assert.equal(await count('space_print_events','request_id=$1',[printId]),6);
+  assert.equal(await count('notifications',"target_type='shop_print' and target_id=$1 and user_id=$2",[printId,uuid(61)]),4);
+  await denied(()=>as(61,"update space_print_requests set quote_cents=1 where id=$1",[printId]));
+ });
+ await check('Only admins can post photos, and gallery objects are readable only while published',async()=>{
+  const path=uuid(1)+'/'+crypto.randomUUID()+'.jpg',save={p_id:null,p_title:'Printed prototype',p_material:'PLA',p_description:'First iteration',p_image:path,p_published:false};
+  const upload="insert into storage.objects(bucket_id,name) values('club-print-gallery',$1)";
+  await denied(()=>as(61,upload,[uuid(61)+'/'+crypto.randomUUID()+'.jpg']),/row-level security/);
+  await denied(()=>as(1,upload,[uuid(62)+'/'+crypto.randomUUID()+'.jpg']),/row-level security/);
+  await denied(()=>rpc(1,'space_print_save_work',save),/upload a gallery photo/i);
+  await as(1,upload,[path]);
+  await denied(()=>rpc(61,'space_print_save_work',save));
+  const id=await rpc(1,'space_print_save_work',save);
+  assert.equal(await rpc(1,'space_print_save_work',save),id);
+  const visible=async (reader,table,field,value)=>(await as(reader,'select * from '+table+' where '+field+'=$1',[value])).rows.length;
+  async function visibility(n){
+   assert.equal(await visible(61,'space_print_works','id',id),n);
+   assert.equal(await visible(61,'storage.objects','name',path),n);
+  }
+  await visibility(0);
+  await rpc(1,'space_print_save_work',{...save,p_id:id,p_published:true});await visibility(1);
+  assert.equal(await visible(13,'space_print_works','id',id),0);
+  const deleted=await as(1,'delete from storage.objects where name=$1 returning id',[path]);assert.equal(deleted.rows.length,0);
+  await rpc(1,'space_print_save_work',{...save,p_id:id});await visibility(0);
+  await db.query(printingMigration);
+  assert.equal(await count('space_print_requests'),1);
+  assert.equal(await count('space_print_works'),1);
+  assert.equal((await db.query("select has_function_privilege('anon','public.space_print_request(uuid,text,text,integer,text)','execute') allowed")).rows[0].allowed,false);
+ });
  console.log(`${checks}/${checks} shop and role database checks passed (${native?'PostgreSQL':'PGlite'}).`);
 }finally{await dispose?.();}

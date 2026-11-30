@@ -266,6 +266,7 @@ function receiveMemberNotification(notification){
   if(!known&&notification.kind==='shop_product'&&page==='shop')void refreshVisiblePage({force:true});
   if(!known&&notification.kind==='learning_material'&&['courses','classroom'].includes(page))void refreshVisiblePage({force:true});
   if(!known&&notification.target_type==='shop_order'&&['orders','shop-admin','order-desk'].includes(page))void refreshVisiblePage({force:true});
+  if(!known&&notification.target_type==='shop_print'&&commerce?.printingActive())void refreshVisiblePage({force:true});
   if(!known&&notification.kind==='direct_message'&&notification.target_type==='direct_message')void refreshDmAfterNotification(notification.target_id);
   if(!known&&!(page==='messages'&&activePeerId===notification.target_id&&!document.hidden&&notification.kind==='direct_message'))showMemberAlert(notification);
 }
@@ -1455,7 +1456,7 @@ function route() {
     page='home';
     if(authReady||!configured){
       const [,date,view]=location.hash.slice(1).split('/');
-      pendingProtectedPage=requested==='calendar'&&calendarParseDay(date)?`calendar/${date}/${calendarViews.includes(view)?view:'month'}`:requested==='chapters'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(date||'')&&date.length<=48?`chapters/${date}`:['members','shop','orders','chapter-admin','chapter-offices'].includes(requested)&&memberProfileId(date)?`${requested}/${date}`:requested;
+      pendingProtectedPage=requested==='calendar'&&calendarParseDay(date)?`calendar/${date}/${calendarViews.includes(view)?view:'month'}`:requested==='chapters'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(date||'')&&date.length<=48?`chapters/${date}`:requested==='shop'&&date==='3d-printing'?'shop/3d-printing':['members','shop','orders','chapter-admin','chapter-offices'].includes(requested)&&memberProfileId(date)?`${requested}/${date}`:requested;
       history.replaceState(null,'','#home');
     }
   }else if(!session&&authReady)pendingProtectedPage='';
@@ -3931,6 +3932,7 @@ async function openNotification(id,button) {
   if(n.target_type==='certificate'){if(!certification)throw Error('Reload SPACE to open your certificate.');await certification.open(n.target_id);return;}
   if(n.target_type==='role_change'){if(!commerce)throw Error('Reload SPACE to open role updates.');await commerce.openRole(n.target_id);return;}
   if(n.target_type==='shop_product'){close();location.hash='#shop/'+n.target_id;route();return;}
+  if(n.target_type==='shop_print'){commerce?.clearPrintingRoute?.();close();location.hash='#'+(admin()?'shop-admin':'shop')+'/3d-printing/'+n.target_id;route();return;}
   if(n.target_type==='learning_material'){await openLearningMaterialAlert(n.target_id);return;}
   if(n.target_type==='shop_order'){commerce?.clearOrderRoute?.();close();location.hash='#'+(admin()?'order-desk':'orders')+'/'+n.target_id;route();return;}
   if(n.kind==='membership'&&/^Your account role is now /i.test(n.title||'')){await refreshCurrentAccess();location.hash='#'+(commerce?.roleDestination()||'home');route();return;}
