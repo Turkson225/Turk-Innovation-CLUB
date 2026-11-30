@@ -17,6 +17,20 @@
   min-block-size: 40px;
 }
 
+.learning-tool-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+}
+
+.learning-tool-logo {
+  flex: 0 0 24px;
+  inline-size: 24px;
+  block-size: 24px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+
 .removed-learning-materials {
   margin-block-start: 1rem;
 }
