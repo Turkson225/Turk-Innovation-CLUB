@@ -1441,6 +1441,7 @@ test('Teachers can publish a website only to a permitted audience, without a Sto
   assert.match(modal,/<option value="workshop:c1" selected>/);
   assert.match(modal,/value="library" >/);
   assert.match(modal,/Learn Arduino: RGB LED lesson[\s\S]*Cirkit Designer[\s\S]*BenchTwin/);
+  assert.match(modal,/data-action="learningWebsiteSuggestion" data-index="0"[^>]*><span[^>]*><img[^>]*learn-arduino\.png[^>]*><\/span><span class="learning-tool-name">Learn Arduino<\/span><span class="learning-tool-url">learn-arduino-red\.vercel\.app\/#rgb/);
   const suggestions={dataset:{kind:'webLearningMaterial'},querySelector:()=>({disabled:false}),
     elements:{external_url:{value:'',focus(){}},title:{value:''}}};
   h.exec("fillLearningWebsiteSuggestion(qaArgs,'0')",suggestions);
@@ -1480,7 +1481,7 @@ test('Students can open website links with their query and fragment but never op
   const id='00000000-0000-0000-0000-000000000024';
   h.queued.push({data:{id,title:'RGB lab',kind:'guide',learning_track:'Electronics and Robotics',external_url:'https://learn-arduino-red.vercel.app/#rgb'},error:null});
   await h.exec('openLearningMaterialAlert(qaArgs)',id);
-  assert.match(h.elements.get('#modalContent').innerHTML,/Electronics and Robotics[\s\S]*learn-arduino-red\.vercel\.app\/#rgb[\s\S]*Open website/);
+  assert.match(h.elements.get('#modalContent').innerHTML,/Electronics and Robotics[\s\S]*class="learning-tool-card" href="https:\/\/learn-arduino-red\.vercel\.app\/#rgb"[^>]*>[\s\S]*learn-arduino\.png[\s\S]*class="learning-tool-name">Learn Arduino<\/span><span class="learning-tool-url">learn-arduino-red\.vercel\.app\/#rgb/);
 });
 test('Classroom refresh includes resources and welcome refresh includes own learning dependencies',()=>{const h=harness();assert(h.run("pageRefreshDependencies.classroom.includes('learning_materials')"));assert(h.run("pageRefreshDependencies['getting-started'].includes('member_learning_paths')"));});
 test('Onboarding async actions cannot swallow unrelated workspace actions',()=>{const h=learningHarness();let count=0;h.context.guidanceStub={action(){count++;return Promise.resolve(true);}};h.run('guidance=guidanceStub');action(h,{action:'courseView',view:'explore'});assert.equal(h.run('courseView'),'explore');assert.equal(count,0);action(h,{action:'onboardingShow'});assert.equal(count,1);});

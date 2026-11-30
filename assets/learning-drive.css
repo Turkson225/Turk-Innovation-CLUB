@@ -17,18 +17,99 @@
   min-block-size: 40px;
 }
 
-.learning-tool-link {
-  display: inline-flex;
-  align-items: center;
-  gap: .45rem;
+.learning-tool-card {
+  display: inline-grid;
+  justify-items: center;
+  align-content: start;
+  gap: .35rem;
+  inline-size: min(100%, 21rem);
+  min-inline-size: 0;
+  padding: 1rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.learning-tool-card:hover,
+.learning-tool-card:focus-visible {
+  border-color: var(--deep);
+  background: var(--surface-soft);
+}
+
+.learning-tool-card:focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 2px;
+}
+
+.learning-tool-frame {
+  display: grid;
+  place-items: center;
+  inline-size: 88px;
+  block-size: 88px;
+  margin-block-end: .35rem;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--bg);
 }
 
 .learning-tool-logo {
-  flex: 0 0 24px;
-  inline-size: 24px;
-  block-size: 24px;
+  display: block;
+  inline-size: 72px;
+  block-size: 72px;
   object-fit: contain;
-  border-radius: 5px;
+  border-radius: 13px;
+}
+
+.learning-tool-name {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.learning-tool-url {
+  min-inline-size: 0;
+  color: var(--deep);
+  font-size: .78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
+.learning-tool-suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .65rem;
+  margin-block-start: .6rem;
+}
+
+.learning-tool-suggestions .learning-tool-card {
+  inline-size: 100%;
+}
+
+.learning-row.learning-row-tool {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.learning-row.learning-row-tool > div {
+  flex: 1 1 9rem;
+}
+
+.learning-row-tool > div > strong {
+  margin-block-start: .35rem;
+}
+
+@media (max-width: 560px) {
+  .learning-row-tool .learning-tool-card {
+    inline-size: 100%;
+  }
 }
 
 .removed-learning-materials {
