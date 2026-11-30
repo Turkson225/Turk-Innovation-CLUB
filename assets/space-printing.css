@@ -24,8 +24,18 @@
 .print-empty { color: var(--muted); padding: 1rem; margin: 0; }
 .print-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .85rem; }
 .print-work { overflow: hidden; min-width: 0; }
-.print-work > img, .print-photo-missing {
+.print-photo-button > img, .print-photo-missing {
   display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--bg);
+}
+.print-photo-button {
+  position: relative; display: block; width: 100%; padding: 0; border: 0;
+  background: var(--bg); cursor: zoom-in;
+}
+.print-photo-button:focus-visible { outline: 3px solid var(--deep); outline-offset: -4px; }
+.print-photo-button > span {
+  position: absolute; right: .6rem; bottom: .6rem; padding: .35rem .6rem;
+  border-radius: 20px; background: #201834e6; color: #fff; font-size: .8rem; font-weight: 650;
+  pointer-events: none;
 }
 .print-photo-missing { display: grid; place-items: center; color: var(--muted); }
 .print-work-copy { padding: .95rem; }
@@ -42,6 +52,18 @@
 .print-quote { padding: 1rem; border-radius: 12px; background: var(--surface-soft); }
 .print-quote strong { display: block; color: var(--ink); font-size: 1.45rem; }
 .print-quote p { margin: .4rem 0 0; }
+.print-model-fields {
+  display: grid; gap: .7rem; min-width: 0; margin: 0; padding: .85rem;
+  border: 1px solid var(--line); border-radius: 12px;
+}
+.print-model-fields legend { padding-inline: .35rem; font-weight: 700; }
+.print-model-fields input { min-width: 0; }
+.print-model-fields > button { justify-self: start; min-height: 40px; }
+.print-model-download {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem;
+  margin-block: .85rem; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: 12px;
+}
+.print-model-download strong { overflow-wrap: anywhere; min-width: 0; }
 .print-update-forms, .print-history { margin-top: 1rem; }
 .print-update-forms details { margin-top: .65rem; }
 .print-update-forms details form { margin-top: .5rem; }

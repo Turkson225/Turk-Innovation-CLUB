@@ -5,9 +5,9 @@ const printingSource=fs.readFileSync(new URL('assets/space-printing.js',root),'u
 const uid='00000000-0000-4000-8000-000000000010',pid='00000000-0000-4000-8000-000000000020',vid='00000000-0000-4000-8000-000000000030',nid='00000000-0000-4000-8000-000000000040';
 const clone=x=>JSON.parse(JSON.stringify(x));const defer=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
 const product=()=>({id:pid,title:'SPACE <shirt>',category:'Merchandise',description:'Synthetic shirt with <unsafe> description.',min_price:7500,available:8,published:true,archived:false,variants:[{id:vid,product_id:pid,sku:'TEE-M',label:'Medium <black>',price_cents:7500,unit:'shirts',on_hand:10,reserved:2,available:8,low_stock:3,active:true}]});
-function harness({admin=false,role='member',stored=[],rpc:rpcImpl,from:fromImpl,printStorage}={}){
+function harness({admin=false,role='member',stored=[],rpc:rpcImpl,from:fromImpl,printStorage,modelStorage}={}){
  const state={session:{user:{id:uid}},me:{full_name:'Member <name>',role,membership_status:'approved'},page:'shop',approved:true,admin,club:role!=='investor',offices:[]},calls=[],storage=new Map([['space.shop.cart.'+uid,JSON.stringify(stored)]]),errors=[],messages=[],destinations=[];let modal='',renders=0;
- const db={rpc:async(name,args)=>{calls.push({name,args});if(rpcImpl)return rpcImpl(name,args);if(name==='space_shop_catalog')return{data:{rows:[product()],total:1,settings:{is_open:true}},error:null};if(name==='space_shop_product')return{data:product(),error:null};if(name==='space_shop_cart')return{data:(args.p_items||[]).map(x=>({...product().variants[0],...x,title:product().title})),error:null};if(name==='space_role_updates')return{data:{rows:[],total:0,pending:0},error:null};return{data:null,error:null};},from(name){if(fromImpl)return fromImpl(name);return{select(){return this;},eq(){return this;},single(){return Promise.resolve({data:{is_open:true},error:null});},maybeSingle(){return Promise.resolve({data:null,error:null});}};},storage:{from(bucket){if(bucket==='club-print-gallery'&&printStorage)return printStorage;return{createSignedUrl:async()=>({data:{signedUrl:'https://example.invalid/image.png'},error:null})};}}};
+ const db={rpc:async(name,args)=>{calls.push({name,args});if(rpcImpl)return rpcImpl(name,args);if(name==='space_shop_catalog')return{data:{rows:[product()],total:1,settings:{is_open:true}},error:null};if(name==='space_shop_product')return{data:product(),error:null};if(name==='space_shop_cart')return{data:(args.p_items||[]).map(x=>({...product().variants[0],...x,title:product().title})),error:null};if(name==='space_role_updates')return{data:{rows:[],total:0,pending:0},error:null};return{data:null,error:null};},from(name){if(fromImpl)return fromImpl(name);return{select(){return this;},eq(){return this;},single(){return Promise.resolve({data:{is_open:true},error:null});},maybeSingle(){return Promise.resolve({data:null,error:null});}};},storage:{from(bucket){if(bucket==='club-print-gallery'&&printStorage)return printStorage;if(bucket==='club-print-models'&&modelStorage)return modelStorage;return{createSignedUrl:async()=>({data:{signedUrl:'https://example.invalid/image.png'},error:null})};}}};
  const ctx={db,get:()=>state,esc:x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'),deadline:fn=>fn(),modal:html=>{modal=html;},close:()=>{modal='';},show:x=>messages.push(x),fail:e=>errors.push(e),render:()=>{renders++;},go:hash=>{destinations.push(hash);state.page=hash.split('/')[0];},refreshAccess:async()=>{}};
  const document={getElementById:()=>null,body:{classList:{add(){},remove(){}}},createElement:()=>({click(){}})};
  const context=vm.createContext({window:{},document,console,Intl,Date,Map,Set,Promise,Number,String,Array,Object,JSON,crypto:crypto.webcrypto,Blob,URL,setTimeout,navigator:{onLine:true},location:{hash:''},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},FormData:class{constructor(form){return form.entries[Symbol.iterator]();}}});vm.runInContext(printingSource,context);vm.runInContext(source,context);const app=context.window.SpaceClubShop.create(ctx);
@@ -86,8 +86,8 @@ await test('Receipt setup errors stay visible in the order with migration guidan
 await test('A page refresh updates the open order and a repeated notification can reopen the same order',async()=>{
  const h=harness({rpc:async(name)=>({data:name==='space_shop_orders'?{rows:[trackingOrder()],total:1}:name==='space_shop_order'?trackingOrder():null,error:null})});h.state.page='orders';h.ctx.openOrderId=()=>nid;await h.app.load('orders');assert(h.modal.includes('SP-TEST-ORDER'));delete h.ctx.openOrderId;h.context.location.hash='#orders/'+nid;h.app.clearOrderRoute();h.app.afterRender();for(let i=0;i<30;i++)await Promise.resolve();const before=h.calls.filter(x=>x.name==='space_shop_order').length;h.app.afterRender();for(let i=0;i<30;i++)await Promise.resolve();assert.equal(h.calls.filter(x=>x.name==='space_shop_order').length,before);h.app.clearOrderRoute();h.app.afterRender();for(let i=0;i<30;i++)await Promise.resolve();assert.equal(h.calls.filter(x=>x.name==='space_shop_order').length,before+1);
 });
-function printHarness({admin=false,status='requested',failure}={}){
- const stamp='2026-11-30T09:00:00Z',ops=[],uploads=[];
+function printHarness({admin=false,status='requested',failure,uploadFailure}={}){
+ const stamp='2026-11-30T09:00:00Z',ops=[],uploads=[],downloads=[];let stagedName;
  let req={id:nid,requester_id:admin?vid:uid,requester_name:'Builder <Name>',title:'Enclosure <prototype>',details:'Board mounting holes',quantity:2,
    model_url:'https://drive.google.com/file/d/example/view?a=1&b=2',status,quote_cents:status==='quoted'?12550:null,quote_note:'Ready on Saturday',created_at:stamp,updated_at:stamp};
  let work={id:pid,title:'First <holder>',description:'Photo of a real print',material:'PLA',image_path:'gallery/photo.jpg',published:true,created_at:stamp};
@@ -101,16 +101,25 @@ function printHarness({admin=false,status='requested',failure}={}){
  },rpc:async(name,args)=>{
    if(name==='space_print_update')req={...req,status:args.p_status,quote_cents:args.p_quote||req.quote_cents};
    if(name==='space_print_save_work')work={...work,title:args.p_title,image_path:args.p_image,published:args.p_published};
+   if(name==='space_print_prepare_upload'){
+     if(uploadFailure)return{error:uploadFailure};
+     stagedName=args.p_file_name;
+     return{data:{path:uid+'/'+args.p_token+'.stl',uploaded:false},error:null};
+   }
+   if(name==='space_print_request_with_file')req={...req,model_url:null,model_file_path:uid+'/'+args.p_token+'.stl',model_file_name:stagedName};
    return{data:nid,error:null};
  },printStorage:{
   createSignedUrls:async paths=>({data:paths.map(path=>({path,signedUrl:'https://example.invalid/print.jpg'})),error:null}),
   upload:async(path,file)=>{uploads.push({path,file});return{data:{path},error:null};}
+ },modelStorage:{
+  upload:async(path,file,options)=>{uploads.push({path,file,options,bucket:'club-print-models'});return{data:{path},error:null};},
+  download:async path=>{downloads.push(path);return{data:new Blob(['STL']),error:null};}
  }});
  h.state.page=admin?'shop-admin':'shop';
  h.context.location.hash='#'+h.state.page+'/3d-printing';
  async function send(type,entries,photo){
   const button={disabled:false},feedback={hidden:true,setAttribute(key,value){this[key]=value;}};
-  const form={dataset:{printForm:type},entries,elements:{photo:{files:photo?[photo]:[]}},isConnected:true,
+  const form={dataset:{printForm:type},entries,elements:{photo:{files:type==='work'&&photo?[photo]:[]},model_file:{files:type==='request'&&photo?[photo]:[]}},isConnected:true,
    querySelectorAll:()=>[button],querySelector:s=>s==='[data-print-feedback]'?feedback:button};
   let intercepted=false;
   h.app.handleSubmit({target:form,preventDefault(){intercepted=true;}});
@@ -118,7 +127,7 @@ function printHarness({admin=false,status='requested',failure}={}){
   assert(intercepted);assert.equal(button.disabled,false);
   return feedback;
  }
- return Object.assign(h,{ops,uploads,send});
+ return Object.assign(h,{ops,uploads,downloads,send});
 }
 await test('3D Printing shows published work and only the current member’s requests',async()=>{
  const h=printHarness({status:'quoted'});await h.app.load('shop');
@@ -133,7 +142,7 @@ await test('3D Printing shows published work and only the current member’s req
  const bad=await h.send('request',[['title','Prototype'],['details','Print a small prototype.'],['quantity','1'],['model','https://drive.google.com@other.invalid/']]);
  assert.equal(bad.role,'alert');assert(!h.calls.some(x=>x.name==='space_print_request'));
  const token=crypto.randomUUID();
- await h.action('printRequestForm');assert.match(h.modal,/Model file link/);
+ await h.action('printRequestForm');assert.match(h.modal,/model file link/i);
  await h.send('request',[['token',token],['title','Prototype'],['details','Print a small prototype.'],['quantity','1'],['model','https://drive.google.com/file/d/test']]);
  const sent=h.calls.find(x=>x.name==='space_print_request');assert.equal(sent.args.p_token,token);assert.equal(sent.args.p_quantity,1);
 });
@@ -160,5 +169,47 @@ await test('Missing 3D printing setup does not disable the existing product shop
  h.state.page='shop';h.context.location.hash='#shop';
  assert.doesNotMatch(h.app.render('shop'),/20261130000000_shop_3d_printing\.sql/);
  assert.match(h.app.render('shop'),/The collection/);
+});
+await test('Printed works open the full photo from the gallery without exposing drafts',async()=>{
+ const h=printHarness();const viewed=[];
+ h.ctx.viewPrintPhoto=(path,title,trigger)=>viewed.push({path,title,trigger});
+ await h.app.load('shop');
+ const html=h.app.render('shop');
+ assert.match(html,/data-action="printPhoto"[^>]*aria-label="Enlarge photo: First &lt;holder&gt;"/);
+ const trigger=await h.action('printPhoto',pid);
+ assert.deepEqual(viewed,[{path:'gallery/photo.jpg',title:'First <holder>',trigger}]);
+ await h.action('printPhoto',vid);assert.equal(viewed.length,1);
+});
+await test('A model upload is sent to private storage before the quote request, and can be downloaded from its details',async()=>{
+ const h=printHarness(), token=crypto.randomUUID(),file={name:'Bracket <v2>.stl',size:4096,type:''};
+ const fields=[['token',token],['title','New bracket'],['details','Make a bracket 50 mm long.'],['quantity','1']];
+ await h.app.load('shop');
+ await h.action('printRequestForm');assert.match(h.modal,/accept="\.stl,\.3mf,\.obj,\.step,\.stp"/);
+ const invalid=await h.send('request',[...fields,['model','https://example.invalid/file']],file);
+ assert.match(invalid.textContent,/either a file or a link/);assert.equal(h.calls.length,0);
+ await h.send('request',fields,file);
+ const path=uid+'/'+token+'.stl';
+ assert.deepEqual(h.calls.map(x=>x.name),['space_print_prepare_upload','space_print_request_with_file']);
+ assert.equal(h.uploads[0].path,path);
+ assert.equal(h.uploads[0].bucket,'club-print-models');
+ assert.equal(h.uploads[0].options.upsert,false);
+ assert(h.messages.at(-1).includes('Request sent'));
+ await h.action('printOpen',nid);assert.match(h.modal,/Bracket &lt;v2&gt;\.stl/);assert.match(h.modal,/Download model/);
+ const clicks=[];
+ h.context.document.createElement=()=>({click(){clicks.push({href:this.href,name:this.download});}});
+ h.context.setTimeout=fn=>fn();
+ await h.action('printDownload',nid);
+ assert.deepEqual(h.downloads,[path]);assert.equal(clicks[0].name,file.name);assert.match(clicks[0].href,/^blob:/);
+});
+await test('File setup and size errors keep the quote form usable with a link',async()=>{
+ const h=printHarness({uploadFailure:{code:'PGRST202'}}),token=crypto.randomUUID();
+ const fields=[['token',token],['title','New bracket'],['details','Make a bracket 50 mm long.'],['quantity','1']];
+ await h.app.load('shop');
+ const large=await h.send('request',fields,{name:'big.stl',size:20971521});
+ assert.match(large.textContent,/20 MB/);assert.equal(h.calls.length,0);
+ const missing=await h.send('request',fields,{name:'fit.stl',size:80});
+ assert.match(missing.textContent,/share a model link/);assert.equal(h.uploads.length,0);
+ await h.send('request',[...fields,['model','https://example.invalid/model']]);
+ assert(h.calls.some(x=>x.name==='space_print_request'&&x.args.p_model_url==='https://example.invalid/model'));
 });
 console.log(`${passed}/${passed} commerce UI checks passed.`);

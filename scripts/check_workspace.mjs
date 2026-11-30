@@ -1496,6 +1496,23 @@ test('A showcase link ignores unrecognized tracks and does not change restricted
 test('A member ID action always opens the signed-in account without forwarding a peer identity',()=>{const h=harness();let calls=0,args=null;h.context.idStub={open(...values){calls++;args=values;}};h.run('memberId=idStub');action(h,{action:'memberId',id:'another-account'});assert.equal(calls,1);assert.deepEqual(args,[]);h.run("me.membership_status='pending'");action(h,{action:'memberId'});assert.equal(calls,1);});
 test('Only the owner profile exposes its Member ID button',()=>{const h=harness();h.run("cache.profiles=[me,{id:'a',full_name:'Other member',role:'member',membership_status:'approved',profile_visibility:'members'}]");h.run("memberProfile('self')");assert(h.elements.get('#modalContent').innerHTML.includes('data-action="memberId"'));h.run("memberProfile('a')");assert(!h.elements.get('#modalContent').innerHTML.includes('data-action="memberId"'));});
 test('A member ID snapshot whitelists own profile fields and does not label administrator access as teaching',()=>{const h=learningHarness('admin');h.run("me.email='PRIVATE_EMAIL';me.application_reason='PRIVATE_REASON';ownLearningTracks=['Controls and Automation']");const s=h.run('memberIdState()');assert.equal(s.id,'self');assert.equal(s.teacher,false);assert.deepEqual(Array.from(s.tracks),['Controls and Automation']);assert.equal(s.profile.email,undefined);assert.equal(s.profile.application_reason,undefined);assert.equal(s.profile.id,'self');});
+test('A print gallery photo uses the shared viewer and zooms without chat media setup',async()=>{
+ const h=harness(),photos=[];
+ for(const id of ['imageViewer','imageViewerCaption','imageViewerClose','imageViewerLoading','imageViewerZoomLabel','imageViewerZoomOut','imageViewerZoomIn','imageViewerReset'])h.elements.set('#'+id,node({open:false}));
+ h.elements.set('#imageViewerStage',node({clientWidth:400,clientHeight:300,getBoundingClientRect:()=>({left:0,top:0,width:400,height:300})}));
+ const photo=node({naturalWidth:800,naturalHeight:600,offsetWidth:400,offsetHeight:300});h.elements.set('#imageViewerPhoto',photo);
+ h.db.storage.from=bucket=>({createSignedUrl:async(path,ttl)=>{photos.push({bucket,path,ttl});return{data:{signedUrl:'https://example.invalid/full-photo.jpg'},error:null};}});
+ h.run("mediaReady=false");
+ await h.exec("openImageViewer('maker/part.jpg','Printed bracket',qaArgs,'club-print-gallery')",node());
+ assert.deepEqual(photos,[{bucket:'club-print-gallery',path:'maker/part.jpg',ttl:120}]);
+ assert.equal(h.elements.get('#imageViewer').open,true);assert.equal(photo.src,'https://example.invalid/full-photo.jpg');
+ photo.onload();h.run('setImageZoom(2)');
+ assert.equal(h.elements.get('#imageViewerZoomLabel').textContent,'200%');
+ assert.match(photo.style.transform,/scale\(2\)/);
+ h.run("closeImageViewer(false);me.membership_status='pending'");
+ await h.exec("openImageViewer('maker/part.jpg','Printed bracket',qaArgs,'club-print-gallery')",node());
+ assert.equal(photos.length,1);
+});
 let failed=0;
 for(const t of tests){try{await t.fn();console.log('PASS',t.name);}catch(e){failed++;console.log('FAIL',t.name,'\n',e.stack);}}
 console.log(`${tests.length-failed}/${tests.length} checks passed`);

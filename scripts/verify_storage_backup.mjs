@@ -18,8 +18,9 @@ const EXPECTED_BUCKETS = new Map([
   ['club-shop-images', false],
   ['club-teacher-signatures', false],
   ['club-print-gallery', false],
+  ['club-print-models', false],
 ]);
-const REQUIRED_BUCKETS = [...EXPECTED_BUCKETS.keys()].filter((id) => !['club-founder-portraits','club-finance-receipts','club-direct-files','club-shop-images','club-teacher-signatures','club-print-gallery'].includes(id));
+const REQUIRED_BUCKETS = [...EXPECTED_BUCKETS.keys()].filter((id) => !['club-founder-portraits','club-finance-receipts','club-direct-files','club-shop-images','club-teacher-signatures','club-print-gallery','club-print-models'].includes(id));
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
