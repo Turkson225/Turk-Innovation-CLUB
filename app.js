@@ -403,16 +403,18 @@ function closeImageViewer(restoreFocus=true){
   imageView.request++;
   if($('#imageViewer').open)$('#imageViewer').close();
 }
-async function openImageViewer(path,caption,trigger){
-  if(!clubAccess()||!mediaReady||!path)return;
+async function openImageViewer(path,caption,trigger,bucket='club-media'){
+  const gallery=bucket==='club-print-gallery';
+  if(!clubAccess()||(!gallery&&!mediaReady)||!path)return;
   if($('#imageViewer').open)return;
   const user=session?.user.id,request=++imageView.request;
   try{
-    let signed=mediaUrls.get(path);
+    let signed=gallery?null:mediaUrls.get(path);
     if(!signed||signed.expires<Date.now()+60000){
-      const {data,error}=await db.storage.from('club-media').createSignedUrl(path,900);
+      const {data,error}=await requestWithDeadline(()=>db.storage.from(bucket).createSignedUrl(path,gallery?120:900),10000,'The photo took too long to open. Try again.');
       if(error||!data?.signedUrl)throw error||Error('Could not open this image.');
-      signed={url:data.signedUrl,expires:Date.now()+900000};mediaUrls.set(path,signed);
+      signed={url:data.signedUrl,expires:Date.now()+900000};
+      if(!gallery&&request===imageView.request&&session?.user.id===user)mediaUrls.set(path,signed);
     }
     if(request!==imageView.request||session?.user.id!==user||!clubAccess()||!trigger.isConnected)return;
     const viewer=$('#imageViewer'),photo=imagePhoto(),loading=$('#imageViewerLoading');
@@ -5220,6 +5222,7 @@ certification=window.SpaceCertificates?.create({db,esc,modal,close,show,refresh,
 })||null;
 commerce=window.SpaceClubShop?.create({db,esc,report:(category,error,owner)=>guidance?.report(category,error,owner),deadline:requestWithDeadline,modal,close,show,fail,render,
  get:()=>({session,me,page,admin:admin(),approved:approved(),club:clubAccess(),offices:ownOfficerRoles}),
+ viewPrintPhoto:(path,title,trigger)=>openImageViewer(path,title,trigger,'club-print-gallery'),
  openOrderId:()=>$('#modal').open?$('#modalContent .shop-order-detail[data-shop-order-id]')?.dataset.shopOrderId:'',
  go:target=>{setSidebarOpen(false);location.hash='#'+target;route();},refreshAccess:refreshCurrentAccess
 })||null;

@@ -13,9 +13,9 @@ import { pipeline } from 'node:stream/promises';
 const BUCKETS = [
   'club-documents', 'club-media', 'club-learning', 'club-course-evidence',
   'club-founder-portraits', 'club-finance-receipts', 'club-direct-files', 'club-shop-images',
-  'club-teacher-signatures', 'club-print-gallery',
+  'club-teacher-signatures', 'club-print-gallery', 'club-print-models',
 ];
-const REQUIRED_BUCKETS = BUCKETS.filter((bucket) => !['club-founder-portraits','club-finance-receipts','club-direct-files','club-shop-images','club-teacher-signatures','club-print-gallery'].includes(bucket));
+const REQUIRED_BUCKETS = BUCKETS.filter((bucket) => !['club-founder-portraits','club-finance-receipts','club-direct-files','club-shop-images','club-teacher-signatures','club-print-gallery','club-print-models'].includes(bucket));
 const PAGE_SIZE = 100;
 const MAX_ATTEMPTS = 4;
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');

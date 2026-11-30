@@ -251,5 +251,32 @@ try{
   assert.equal(await count('space_print_works'),1);
   assert.equal((await db.query("select has_function_privilege('anon','public.space_print_request(uuid,text,text,integer,text)','execute') allowed")).rows[0].allowed,false);
  });
+ const fileMigration=fs.readFileSync(new URL('../supabase/migrations/20261130010000_print_model_uploads.sql',import.meta.url),'utf8');
+ await check('Print attachments require an approved upload slot and remain private after submission',async()=>{
+  await db.query(fileMigration);
+  const token=crypto.randomUUID(),args={p_token:token,p_file_name:'Sensor cover.STL',p_size:1024};
+  const reserve=(n,overrides={})=>rpc(n,'space_print_prepare_upload',{...args,...overrides});
+  const send=(n)=>rpc(n,'space_print_request_with_file',{p_token:token,p_title:'Sensor cover',p_details:'Flat cover with four screw holes.',p_quantity:1});
+  await denied(()=>reserve(13));await denied(()=>reserve(61,{p_size:20971521}),/up to 20 MB/);await denied(()=>reserve(61,{p_file_name:'image.svg'}),/up to 20 MB/);
+  const slot=await reserve(61);assert.deepEqual(slot,{path:uuid(61)+'/'+token+'.stl',uploaded:false});
+  await denied(()=>send(61),/incomplete/);await denied(()=>send(62),/upload your model/);
+  assert.equal(await count('space_print_requests','client_token=$1',[token]),0);
+  const put="insert into storage.objects(bucket_id,name) values('club-print-models',$1)";
+  const see=async n=>(await as(n,"select id from storage.objects where bucket_id='club-print-models' and name=$1",[slot.path])).rows.length;
+  await denied(()=>as(62,put,[slot.path]),/row-level security/);
+  await denied(()=>as(61,put,[uuid(61)+'/'+crypto.randomUUID()+'.stl']),/row-level security/);
+  await as(61,put,[slot.path]);assert.equal(await see(1),0);assert.equal(await see(61),0);
+  assert.deepEqual(await reserve(61),{...slot,uploaded:true});
+  await denied(()=>reserve(61,{p_file_name:'Another cover.STL'}),/different model/);
+  const id=await send(61);assert.equal(await send(61),id);
+  assert.equal(await count('notifications',"target_type='shop_print' and target_id=$1",[id]),1);
+  assert.deepEqual((await as(1,'select model_file_path,model_file_name,model_url from space_print_requests where id=$1',[id])).rows[0],
+   {model_file_path:slot.path,model_file_name:'Sensor cover.STL',model_url:null});
+  assert.equal(await see(1),1);assert.equal(await see(61),1);assert.equal(await see(62),0);assert.equal(await see(13),0);
+  await denied(()=>as(61,"update space_print_requests set model_file_name='different.stl' where id=$1",[id]));
+  await db.query(fileMigration);
+  assert.equal(await see(1),1);
+  assert.equal(await count('space_print_requests','id=$1 and model_url is not null and model_file_path is null',[printId]),1);
+ });
  console.log(`${checks}/${checks} shop and role database checks passed (${native?'PostgreSQL':'PGlite'}).`);
 }finally{await dispose?.();}

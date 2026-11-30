@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const size=12, bucket='club-print-gallery';
+  const modelBucket='club-print-models',modelMax=20971520;
   const statuses={requested:'Awaiting quote',quoted:'Quote ready',accepted:'Quote accepted',printing:'Printing',ready:'Ready for collection',completed:'Completed',declined:'Quote declined',cancelled:'Cancelled'};
   const next={requested:'quoted',accepted:'printing',printing:'ready',ready:'completed'};
   const actionLabels={quoted:'Send quote',accepted:'Accept quote',declined:'Decline quote',printing:'Start printing',ready:'Mark ready',completed:'Mark collected',cancelled:'Cancel request'};
@@ -10,6 +11,7 @@
   const currency=c=>new Intl.NumberFormat('en-GH',{style:'currency',currency:'GHS'}).format(c/100);
   const when=s=>s?new Date(s).toLocaleDateString(undefined,{dateStyle:'medium'}):'';
   const isId=s=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s||'');
+  const unavailable=error=>['42703','PGRST202','PGRST204'].includes(error?.code);
   const modelUrl=value=>{
     const s=String(value||'').trim();
     if(!/^https:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}([/?#][^\s\\\x00-\x1f\x7f]*)?$/i.test(s)||s.length>1000)return '';
@@ -18,8 +20,8 @@
   function create(ctx){
     const e=ctx.esc,db=ctx.db,current=ctx.get;
     let scope='',generation=0,loadId=0,detailId=0,opened='',workerOpen=false,loaded=false,loading=false,fault='';
-    let gallery=[],requests=[],galleryPage=0,requestPage=0,galleryMore=false,requestMore=false;
-    const photos=new Map(), stagedUploads=new WeakMap();
+    let gallery=[],requests=[],galleryPage=0,requestPage=0,galleryMore=false,requestMore=false,activeModel=null;
+    const photos=new Map(), stagedUploads=new WeakMap(), pickedModels=new WeakMap();
     const button=(text,action,id='',variant='button button-outline button-sm',extra='')=>`<button type="button" class="${variant}" data-action="${action}" ${id?`data-id="${e(id)}"`:''} ${extra}>${text}</button>`;
     const mode=()=>{
       const c=current(),[page,section]=location.hash.slice(1).split('/');
@@ -32,13 +34,13 @@
     const valid=(k,g)=>key()===k&&generation===g;
     function reset(){
       generation++;loadId++;detailId++;scope='';opened='';gallery=[];requests=[];galleryPage=0;requestPage=0;
-      galleryMore=false;requestMore=false;workerOpen=false;loaded=false;loading=false;fault='';photos.clear();
+      galleryMore=false;requestMore=false;workerOpen=false;loaded=false;loading=false;fault='';activeModel=null;photos.clear();
     }
     function sync(){
       const k=key();if(scope!==k){reset();scope=k;}return k;
     }
-    async function read(make,timeout='The 3D printing service took too long to respond.'){
-      const r=await ctx.deadline(make,10000,timeout);
+    async function read(make,timeout='The 3D printing service took too long to respond.',limit=10000){
+      const r=await ctx.deadline(make,limit,timeout);
       if(r.error)throw r.error;return r.data;
     }
     const rpc=(name,args)=>read(()=>db.rpc(name,args),'The save could not be confirmed. Check the page before sending again.');
@@ -98,7 +100,7 @@
     }
     function work(w,admin){
       const src=photos.get(w.image_path)?.url;
-      return `<article class="print-work">${src?`<img src="${e(src)}" loading="lazy" decoding="async" alt="${e(w.title)}">`:'<div class="print-photo-missing">Photo unavailable</div>'}
+      return `<article class="print-work">${src?`<button class="print-photo-button" type="button" data-action="printPhoto" data-id="${e(w.id)}" aria-label="Enlarge photo: ${e(w.title)}"><img src="${e(src)}" loading="lazy" decoding="async" alt=""><span aria-hidden="true">⌕ Zoom</span></button>`:'<div class="print-photo-missing">Photo unavailable</div>'}
         <div class="print-work-copy"><h3>${e(w.title)}</h3>${w.material?`<small>${e(w.material)}</small>`:''}${w.description?`<p>${e(w.description)}</p>`:''}
         ${admin?`<div class="print-actions"><span class="tag ${w.published?'blue':'gold'}">${w.published?'Published':'Draft'}</span>${button('Edit post','printWorkForm',w.id)}</div>`:''}</div></article>`;
     }
@@ -131,7 +133,11 @@
           <label class="field">What would you like printed?<input name="title" maxlength="100" minlength="3" required placeholder="e.g. Sensor enclosure"></label>
           <label class="field">Quantity<input name="quantity" type="number" value="1" min="1" max="99" step="1" required></label>
           <label class="field">Print details<textarea name="details" minlength="10" maxlength="2000" rows="5" required placeholder="Dimensions in mm, what it is for, preferred material or colour, and any deadline."></textarea></label>
-          <label class="field">Model file link (optional)<input name="model" type="url" maxlength="1000" placeholder="https://…"><small class="hint">You can share a link to an STL, 3MF, STEP file or drawing. Give the shop access and avoid sharing links to private folders.</small></label>
+          <fieldset class="print-model-fields"><legend>Share your model (optional)</legend>
+            <label class="field">Choose a model file<input name="model_file" type="file" accept=".stl,.3mf,.obj,.step,.stp" aria-describedby="printFileHint"><small class="hint" id="printFileHint">STL, 3MF, OBJ, STEP or STP, up to 20 MB. Only you and shop administrators can access the upload.</small></label>
+            <label class="field">Or paste a model file link<input name="model" type="url" maxlength="1000" placeholder="https://…"><small class="hint">Use a link for larger files or a drawing. Make sure the shop has permission to open it.</small></label>
+            <button class="text-button" type="button" data-action="printClearFile">Clear selected file</button>
+          </fieldset>
           ${formFooter('Send request')}</form>`);
     }
     function workForm(id){
@@ -159,24 +165,61 @@
       if(!isId(id)||!mode())return;
       const k=sync(),g=generation,admin=mode()==='admin',request=++detailId,route=location.hash;
       const person=current().session?.user.id;
+      activeModel=null;
+      const readRequest=columns=>read(()=>{
+        let q=db.from('space_print_requests').select(columns).eq('id',id);
+        if(!admin)q=q.eq('requester_id',person);
+        return q.maybeSingle();
+      });
       const [r,events]=await Promise.all([
-        read(()=>{
-          let q=db.from('space_print_requests').select(requestCols).eq('id',id);
-          if(!admin)q=q.eq('requester_id',person);
-          return q.maybeSingle();
-        }),
+        readRequest(requestCols+',model_file_path,model_file_name').catch(error=>{if(unavailable(error))return readRequest(requestCols);throw error;}),
         read(()=>db.from('space_print_events').select('status,note,created_at').eq('request_id',id).order('created_at').order('id').limit(20))
       ]);
       if(!valid(k,g)||request!==detailId||route!==location.hash)return;
       if(!r)throw Error('This print request is unavailable.');
       const url=modelUrl(r.model_url),own=r.requester_id===person;
+      if(r.model_file_path&&r.model_file_name)activeModel={id:r.id,path:r.model_file_path,name:r.model_file_name};
       const primary=own&&r.status==='quoted'?'accepted':admin?next[r.status]:'';
       const secondary=own&&r.status==='quoted'?'declined':own&&r.status==='requested'||admin&&['requested','quoted','accepted','printing','ready'].includes(r.status)?'cancelled':'';
       ctx.modal(`<span class="eyebrow">3D PRINT REQUEST</span><h2>${e(r.title)}</h2><div class="print-request-meta">${badge(r.status)}<span>${r.quantity} ${r.quantity===1?'copy':'copies'}${admin?' · '+e(r.requester_name):''}</span></div>
-        <p class="print-detail-text">${e(r.details)}</p>${url?`<p><a class="link" href="${e(url)}" target="_blank" rel="noopener noreferrer">Open shared model ↗</a></p>`:''}
+        <p class="print-detail-text">${e(r.details)}</p>${activeModel?`<div class="print-model-download"><strong>${e(activeModel.name)}</strong>${button('Download model','printDownload',r.id)}</div>`:url?`<p><a class="link" href="${e(url)}" target="_blank" rel="noopener noreferrer">Open shared model ↗</a></p>`:''}
         ${r.quote_cents?`<section class="print-quote"><small>TOTAL QUOTE</small><strong>${e(currency(r.quote_cents))}</strong><p>${e(r.quote_note)}</p></section>`:''}
         <div class="print-update-forms">${primary?updateForm(r,primary,admin):''}${secondary?`<details><summary>${secondary==='declined'?'Decline quote':own&&r.status==='requested'&&!admin?'Withdraw request':'Cancel request'}</summary>${updateForm(r,secondary,admin)}</details>`:''}</div>
         <details class="print-history"><summary>Request history</summary><ol>${events.map(ev=>`<li><strong>${e(statuses[ev.status]||ev.status)}</strong> <small>${e(when(ev.created_at))}</small>${ev.note?`<p>${e(ev.note)}</p>`:''}</li>`).join('')}</ol></details>`);
+    }
+    async function downloadModel(id,k,g){
+      const model=activeModel,route=location.hash;
+      if(!model||model.id!==id)return;
+      const data=await read(()=>db.storage.from(modelBucket).download(model.path),'The download took too long. Try again.',60000);
+      if(!valid(k,g)||model!==activeModel||route!==location.hash||!data)return;
+      const url=URL.createObjectURL(data),link=document.createElement('a');
+      link.href=url;link.download=model.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
+    async function submitRequest(form,v,k,g){
+      const file=form.elements.model_file?.files?.[0],link=String(v.model||'').trim(),url=modelUrl(link);
+      if(file&&link)throw Error('Choose either a file or a link. Clear one before sending.');
+      if(link&&!url)throw Error('Enter a valid HTTPS link to the model.');
+      const args={p_token:v.token,p_title:v.title,p_details:v.details,p_quantity:Number(v.quantity)};
+      if(!file)return rpc('space_print_request',{...args,p_model_url:url||null});
+      const name=file.name.trim();
+      if(!/\.(stl|3mf|obj|step|stp)$/i.test(name)||name.length>120||/[\\/\x00-\x1f\x7f]/.test(name)||file.size<1||file.size>modelMax)
+        throw Error('Choose an STL, 3MF, OBJ, STEP or STP file up to 20 MB.');
+      const picked=pickedModels.get(form);
+      if(picked&&picked!==file)throw Error('A model was already staged. Reopen the request form to select a different file.');
+      let slot;
+      try{slot=await rpc('space_print_prepare_upload',{p_token:v.token,p_file_name:name,p_size:file.size});}
+      catch(error){if(unavailable(error))throw Error('File uploads are still being set up. Clear the file and share a model link for now.');throw error;}
+      if(!valid(k,g))return null;
+      if(!slot?.path)throw Error('The model could not be prepared. Try again.');
+      pickedModels.set(form,file);
+      if(!slot.uploaded){
+        const feedback=form.querySelector('[data-print-feedback]');
+        if(feedback)feedback.textContent='Uploading model…';
+        await read(()=>db.storage.from(modelBucket).upload(slot.path,file,{contentType:'application/octet-stream',upsert:false}),'The upload could not be confirmed. Try sending with the same file, or use a model link.',90000);
+        if(!valid(k,g))return null;
+        if(feedback)feedback.textContent='Sending print request…';
+      }
+      return rpc('space_print_request_with_file',args);
     }
     async function saveWork(form,values,k,g){
       if(mode()!=='admin')throw Error('Administrator access required.');
@@ -207,9 +250,7 @@
       if(!mode())return;
       if(type==='work')return saveWork(form,v,k,g);
       if(type==='request'){
-        const url=modelUrl(v.model);
-        if(String(v.model||'').trim()&&!url)throw Error('Enter a valid HTTPS link to the model.');
-        const id=await rpc('space_print_request',{p_token:v.token,p_title:v.title,p_details:v.details,p_quantity:Number(v.quantity),p_model_url:url||null});
+        const id=await submitRequest(form,v,k,g);
         if(!valid(k,g))return;
         ctx.close();requestPage=0;ctx.show('Request sent. Check My print requests for the quote.');await refresh();
         return id;
@@ -240,12 +281,20 @@
       return true;
     }
     function action(action,id,el){
-      if(!['printRequestForm','printWorkForm','printPage','printClose','printReload','printOpen'].includes(action))return false;
+      if(!['printRequestForm','printWorkForm','printPage','printClose','printReload','printOpen','printPhoto','printDownload','printClearFile'].includes(action))return false;
       if(!mode()||el.disabled)return true;
       const k=sync(),g=generation;
       if(action==='printRequestForm')requestForm();
       if(action==='printWorkForm')workForm(id);
       if(action==='printClose')ctx.close();
+      if(action==='printPhoto'){
+        const w=gallery.find(row=>row.id===id);
+        if(w&&photos.has(w.image_path))void ctx.viewPrintPhoto?.(w.image_path,w.title,el);
+      }
+      if(action==='printClearFile'){
+        const file=el.closest('form[data-print-form="request"]')?.elements.model_file;
+        if(file){file.value='';file.focus();}
+      }
       if(action==='printPage'){
         const p=Number(el.dataset.page);
         if(!Number.isSafeInteger(p)||p<0)return true;
@@ -253,9 +302,9 @@
         else if(el.dataset.list==='requests')requestPage=p;
         else return true;
       }
-      if(['printPage','printOpen','printReload'].includes(action)){
+      if(['printPage','printOpen','printReload','printDownload'].includes(action)){
         el.disabled=true;
-        const pending=action==='printOpen'?openRequest(id):refresh();
+        const pending=action==='printOpen'?openRequest(id):action==='printDownload'?downloadModel(id,k,g):refresh();
         void pending.catch(err=>{if(valid(k,g))ctx.fail(err);}).finally(()=>{if(el.isConnected)el.disabled=false;});
       }
       return true;
