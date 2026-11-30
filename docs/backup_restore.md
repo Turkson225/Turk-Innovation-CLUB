@@ -14,6 +14,7 @@ For a Chromebook without a Linux terminal, use the [browser backup instructions]
 | `club-finance-receipts` | Private transaction receipts |
 | `club-direct-files` | Private conversation documents |
 | `club-shop-images` | Shop product images |
+| `club-print-gallery` | Private 3D printing gallery photos, when the service is installed |
 | `club-teacher-signatures` | Private teacher signatures used on certificates |
 
 Keep a **database backup and a Storage file backup together**, taken during a quiet period. This matters because a document or profile row can change while the file downloader is running. Supabase's [database backup documentation](https://supabase.com/docs/guides/platform/backups) and [Storage download guide](https://supabase.com/docs/guides/storage/management/download-objects) explain the separation.
