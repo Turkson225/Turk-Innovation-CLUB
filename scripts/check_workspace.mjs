@@ -1483,6 +1483,33 @@ test('Students can open website links with their query and fragment but never op
   await h.exec('openLearningMaterialAlert(qaArgs)',id);
   assert.match(h.elements.get('#modalContent').innerHTML,/Electronics and Robotics[\s\S]*class="learning-tool-card" href="https:\/\/learn-arduino-red\.vercel\.app\/#rgb"[^>]*>[\s\S]*learn-arduino\.png[\s\S]*class="learning-tool-name">Learn Arduino<\/span><span class="learning-tool-url">learn-arduino-red\.vercel\.app\/#rgb/);
 });
+test('Students can open the grouped software and tools library without posting a resource',()=>{
+  const h=learningHarness();
+  h.run("page='courses';courseView='mine';ownLearningTracks=['Controls and Automation']");
+  action(h,{action:'courseView',view:'tools'});
+  assert.equal(h.run('courseView'),'tools');
+  const panel=h.run('courses()');
+  for(const title of ['Electronics &amp; robotics','Software &amp; data','AI &amp; learning support','Controls &amp; PLC automation','Arduino IDE','Proteus','Tinkercad Circuits','GitHub','Microsoft Excel','Firebase','Supabase','ChatGPT &amp; apps','Siemens TIA Portal','OpenPLC','CADe_SIMU','Arduino PLC IDE','Factory I/O','Learn Arduino','Cirkit Designer','BenchTwin'])assert(panel.includes(title),title);
+  assert.equal((panel.match(/<a class="learning-tool-card" href="https:/g)||[]).length,16);
+  for(const asset of h.run("suggestedLearningWebsites.flatMap(t=>t.logo?[t.logo]:[])"))assert(fs.existsSync(root+'/assets/learning-tools/'+asset),asset);
+  assert.equal(h.run("learningWebsite('https://www.arduino.cc/en/software/').tool.title"),'Arduino IDE');
+  assert.equal(h.run("learningWebsite('https://www.arduino.cc/pro/software-plc-ide/').tool.title"),'Arduino PLC IDE');
+  assert.equal(h.run("learningWebsite('https://www.arduino.cc/en/software-other/')?.tool"),undefined);
+  assert.equal(h.run("learningWebsite('https://www.arduino.cc.example.invalid/en/software/')?.tool"),undefined);
+});
+test('Teachers can prefill new PLC and data tool links while keeping a custom lesson title',()=>{
+  const h=learningHarness('teacher');
+  h.run("learningMaterialEditor('c1','website')");
+  const modal=h.elements.get('#modalContent').innerHTML;
+  assert.match(modal,/Suggested software &amp; tools/);
+  assert.match(modal,/Use link for OpenPLC/);
+  assert.match(modal,/Use link for Microsoft Excel/);
+  const form={dataset:{kind:'webLearningMaterial'},querySelector:()=>({disabled:false}),
+    elements:{title:{value:'PLC lab: motor sequence'},external_url:{value:'',focus(){}}}};
+  h.exec("fillLearningWebsiteSuggestion(qaArgs,String(suggestedLearningWebsites.findIndex(t=>t.title==='OpenPLC')))",form);
+  assert.equal(form.elements.external_url.value,'https://autonomylogic.com/');
+  assert.equal(form.elements.title.value,'PLC lab: motor sequence');
+});
 test('Classroom refresh includes resources and welcome refresh includes own learning dependencies',()=>{const h=harness();assert(h.run("pageRefreshDependencies.classroom.includes('learning_materials')"));assert(h.run("pageRefreshDependencies['getting-started'].includes('member_learning_paths')"));});
 test('Onboarding async actions cannot swallow unrelated workspace actions',()=>{const h=learningHarness();let count=0;h.context.guidanceStub={action(){count++;return Promise.resolve(true);}};h.run('guidance=guidanceStub');action(h,{action:'courseView',view:'explore'});assert.equal(h.run('courseView'),'explore');assert.equal(count,0);action(h,{action:'onboardingShow'});assert.equal(count,1);});
 test('An approved teacher’s welcome action opens their teaching profile directly',()=>{const h=learningHarness('teacher');action(h,{action:'onboardingTeachingProfile'});assert.equal(h.run('teachingTab'),'profile');assert.equal(h.context.location.hash,'#teaching');});
