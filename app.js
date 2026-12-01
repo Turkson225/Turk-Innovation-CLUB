@@ -2460,9 +2460,9 @@ function courses() {
     <div class="section-heading"><div><span class="eyebrow">PUBLISHED WORKSHOPS</span><h2>${courseTrack==='all'?'All workshops':esc(courseTrack)}</h2></div></div>
     <div class="grid grid-3" data-bento="courses">${visible.length?visible.map(c=>{const joined=enrolled.some(e=>e.course_id===c.id);return `<article class="card course-card" id="course-${esc(c.id)}"><span class="tag blue">${esc(c.level||'Practical')}</span><h3 tabindex="-1">${esc(c.title)}</h3><p>${esc(courseBrief(c).goal||'A practical project brief is coming soon.')}</p><div class="pill-row"><span class="subtle">${esc(courseTrackFor(c))}</span><span class="subtle">${c.instructor_id?`Teacher: ${esc(memberName(c.instructor_id))}`:'Teacher to be assigned'}</span></div>${courseTimeline(c,false)}<div class="course-catalog-action">${joined?`<button class="button button-outline button-sm" data-action="focusCourse" data-id="${esc(c.id)}">Open my classroom →</button>`:courseReady?`<button class="button button-sm" data-action="enrollCourse" data-id="${esc(c.id)}">Join workshop →</button>`:`<small class="subtle">Enrollment opens after course setup.</small>`}</div></article>`}).join(''):proposedWorkshops.filter(w=>courseTrack==='all'||w.track===courseTrack).map(w=>`<article class="card course-card course-proposal"><span class="tag gold">Proposed workshop</span><h3>${esc(w.title)}</h3><small>${esc(w.track)}</small><p>${esc(w.detail)}</p><div class="card-footer"><span>Planning draft · Date and teacher to be confirmed</span></div></article>`).join('')||empty('No open workshops in this track','Approved teachers can publish the next practical workshop.')}</div>
   </section>`;
-  return `${head('LEARNING & PROJECTS','My learning','Open a joined workshop for its materials, submissions and teacher feedback. Browse workshops to join a new build.',teacher()?'<a class="button button-outline" href="#teaching">Teaching studio →</a>':'')}
-    <div class="course-view-switch" role="group" aria-label="Course views">${tab('mine','My learning',myCourses.length)}${tab('explore','Browse workshops',available.length)}</div>
-    ${learningChoicesReady?learningStudentDashboard():''}${courseView==='explore'?explore:myLearning}`;
+  return `${head('LEARNING & PROJECTS','My learning','Open a workshop, find your training tools, and keep track of your work and feedback.',teacher()?'<a class="button button-outline" href="#teaching">Teaching studio →</a>':'')}
+    <div class="course-view-switch" role="group" aria-label="Course views">${tab('mine','My learning',myCourses.length)}${tab('explore','Browse workshops',available.length)}${tab('tools','Software &amp; tools')}</div>
+    ${learningChoicesReady&&courseView!=='tools'?learningStudentDashboard():''}${courseView==='tools'?trainingToolLibrary():courseView==='explore'?explore:myLearning}`;
 }
 function canManageLearningMaterial(m){
   return !!m&&learningReady&&teacher()&&(admin()||m.uploaded_by===session?.user.id
@@ -2474,10 +2474,29 @@ function learningMaterialControl(m){
   if(!canManageLearningMaterial(m))return '';
   return `<button type="button" class="text-button ${m.hidden_at?'':'course-remove-button'}" data-action="learningRemovalForm" data-id="${esc(m.id)}">${m.hidden_at?'Restore':'Delete from SPACE'}</button>`;
 }
+const trainingToolGroups=[
+  {id:'electronics',title:'Electronics & robotics',goal:'Simulate a circuit, write a sketch, and test your design.'},
+  {id:'software',title:'Software & data',goal:'Track your code, analyze test results, and build apps that store data.'},
+  {id:'ai',title:'AI & learning support',goal:'Use AI to ask better questions and check your understanding.'},
+  {id:'automation',title:'Controls & PLC automation',goal:'Draw control circuits, program a PLC, and test a simulated production line.'}
+];
 const suggestedLearningWebsites=[
-  {title:'Learn Arduino: RGB LED lesson',name:'Learn Arduino',url:'https://learn-arduino-red.vercel.app/#rgb',hosts:['learn-arduino-red.vercel.app'],logo:'assets/learning-tools/learn-arduino.png'},
-  {title:'Cirkit Designer',url:'https://app.cirkitdesigner.com/',hosts:['app.cirkitdesigner.com','cirkitdesigner.com','www.cirkitdesigner.com','docs.cirkitdesigner.com'],logo:'assets/learning-tools/cirkit-designer.png'},
-  {title:'BenchTwin',url:'https://benchtwin.com/',hosts:['benchtwin.com'],logo:'assets/learning-tools/benchtwin.png'}
+  {group:'electronics',title:'Learn Arduino: RGB LED lesson',name:'Learn Arduino',url:'https://learn-arduino-red.vercel.app/#rgb',hosts:['learn-arduino-red.vercel.app'],logo:'learn-arduino.png',use:'Follow a short RGB LED exercise.'},
+  {group:'electronics',title:'Cirkit Designer',url:'https://app.cirkitdesigner.com/',hosts:['app.cirkitdesigner.com','cirkitdesigner.com','www.cirkitdesigner.com','docs.cirkitdesigner.com'],logo:'cirkit-designer.png',use:'Plan and document wiring for your project.'},
+  {group:'electronics',title:'BenchTwin',url:'https://benchtwin.com/',hosts:['benchtwin.com'],logo:'benchtwin.png',use:'Try microcontroller and sensor projects in a virtual lab.'},
+  {group:'electronics',title:'Arduino IDE',url:'https://www.arduino.cc/en/software/',hosts:['www.arduino.cc','arduino.cc'],paths:['/en/software','/software'],logo:'arduino.webp',mark:'IDE',use:'Write Arduino sketches, upload them, and read the Serial Monitor.'},
+  {group:'electronics',title:'Proteus',url:'https://www.labcenter.com/simulation/',hosts:['www.labcenter.com','labcenter.com'],logo:'proteus.webp',mark:'P',use:'Simulate electronic circuits and microcontroller firmware.'},
+  {group:'electronics',title:'Tinkercad Circuits',url:'https://www.tinkercad.com/circuits',hosts:['www.tinkercad.com','tinkercad.com'],logo:'tinkercad.webp',mark:'TC',use:'Prototype beginner circuits and try Arduino code in your browser.'},
+  {group:'software',title:'GitHub',url:'https://github.com/skills',hosts:['github.com','skills.github.com','learn.github.com'],logo:'github.webp',mark:'GH',use:'Track changes, collaborate on code, and document your project.'},
+  {group:'software',title:'Microsoft Excel',url:'https://www.microsoft.com/en/microsoft-365/excel/',hosts:['www.microsoft.com','microsoft.com'],paths:['/en/microsoft-365/excel','/en-us/microsoft-365/excel'],logo:'excel.svg',mark:'X',use:'Record test results, calculate values, and make charts.'},
+  {group:'software',title:'Firebase',url:'https://firebase.google.com/docs',hosts:['firebase.google.com','console.firebase.google.com'],logo:'firebase.webp',mark:'FB',use:'Build apps with user sign-in and cloud data.'},
+  {group:'software',title:'Supabase',url:'https://supabase.com/docs',hosts:['supabase.com','www.supabase.com'],logo:'supabase.webp',mark:'SB',use:'Practice SQL, build APIs, and work with a Postgres database.'},
+  {group:'ai',title:'ChatGPT & apps',url:'https://chatgpt.com/apps/',hosts:['chatgpt.com','www.chatgpt.com'],logo:'chatgpt.webp',mark:'AI',use:'Ask for explanations, debug code, and try apps or plugins available to your account. Verify answers against your tests.'},
+  {group:'automation',title:'Siemens TIA Portal',url:'https://www.siemens.com/en-us/products/tia-portal/',hosts:['www.siemens.com','siemens.com'],paths:['/en-us/products/tia-portal'],logo:'tia-portal.svg',mark:'TIA',use:'Learn Siemens PLC programming and device configuration.'},
+  {group:'automation',title:'OpenPLC',url:'https://autonomylogic.com/',hosts:['autonomylogic.com','www.autonomylogic.com','openplcproject.gitlab.io'],logo:'openplc.webp',mark:'PLC',use:'Practice ladder logic with the OpenPLC Editor and Runtime.'},
+  {group:'automation',title:'CADe_SIMU',url:'https://masam.cuautitlan.unam.mx/dycme/ce/cade-simu/',hosts:['masam.cuautitlan.unam.mx'],paths:['/dycme/ce/cade-simu'],mark:'CADe',use:'Follow a university guide to get started with electrical control circuit simulation.'},
+  {group:'automation',title:'Arduino PLC IDE',url:'https://www.arduino.cc/pro/software-plc-ide/',hosts:['www.arduino.cc','arduino.cc'],paths:['/pro/software-plc-ide'],logo:'arduino.webp',mark:'PLC',use:'Practice PLC programming on supported Arduino industrial boards.'},
+  {group:'automation',title:'Factory I/O',url:'https://docs.factoryio.com/',hosts:['docs.factoryio.com','factoryio.com','www.factoryio.com'],logo:'factory-io.webp',mark:'FIO',use:'Test PLC logic against sensors and actuators in a 3D factory.'}
 ];
 const learningMaterialSourceKinds={upload:'learningMaterial',drive:'driveLearningMaterial',website:'webLearningMaterial'};
 function learningWebsite(value){
@@ -2487,20 +2506,32 @@ function learningWebsite(value){
     const url=new URL(raw);
     if(url.protocol!=='https:'||url.username||url.password||url.href.length>2000
       ||!(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.?$/i.test(url.hostname)||/^\[[0-9a-f:.]+\]$/i.test(url.hostname)))return null;
-    const tool=url.port?null:suggestedLearningWebsites.find(item=>item.hosts.includes(url.hostname));
+    const tool=url.port?null:suggestedLearningWebsites.find(item=>item.hosts.includes(url.hostname)
+      &&(!item.paths||item.paths.some(path=>url.pathname===path||path!=='/'&&url.pathname.startsWith(path+'/'))));
     return {href:url.href,host:url.host,tool};
   }catch{return null;}
 }
-function learningToolCardContent(tool,href){
+function learningToolCardContent(tool,href,showUse=false){
   const url=new URL(href);
   const shortUrl=url.host+(url.pathname==='/'&&!url.hash?'':url.pathname)+url.hash;
-  return `<span class="learning-tool-frame"><img class="learning-tool-logo" src="${esc(tool.logo)}" width="72" height="72" decoding="async" alt=""></span><span class="learning-tool-name">${esc(tool.name||tool.title)}</span><span class="learning-tool-url">${esc(shortUrl)} <span aria-hidden="true">↗</span></span>`;
+  const mark=tool.logo?`<img class="learning-tool-logo" src="assets/learning-tools/${esc(tool.logo)}" width="72" height="72" loading="lazy" decoding="async" alt="">`:`<span class="learning-tool-mark" aria-hidden="true">${esc(tool.mark)}</span>`;
+  return `<span class="learning-tool-frame">${mark}</span><span class="learning-tool-name">${esc(tool.name||tool.title)}</span><span class="learning-tool-url">${esc(shortUrl)} <span aria-hidden="true">↗</span></span>${showUse?`<span class="learning-tool-use">${esc(tool.use)}</span>`:''}`;
 }
-function learningToolCardLink(website,title){
+function learningToolCardLink(website,title,showUse=false){
   const {tool,href}=website;
   const name=tool.name||tool.title;
   const topic=title&&title!==name?title+' — '+name:name;
-  return `<a class="learning-tool-card" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc('Open '+topic+' in a new tab')}">${learningToolCardContent(tool,href)}</a>`;
+  return `<a class="learning-tool-card" href="${esc(href)}" target="_blank" rel="noopener noreferrer"${showUse?'':` aria-label="${esc('Open '+topic+' in a new tab')}"`}>${learningToolCardContent(tool,href,showUse)}${showUse?'<span class="sr-only"> (opens in a new tab)</span>':''}</a>`;
+}
+function trainingToolLibrary(){
+  return `<section id="course-view-panel" class="course-view-panel training-tool-library" aria-label="Software and tools">
+    <div class="section-heading"><div><span class="eyebrow">LEARNING TOOLKIT</span><h2>Software &amp; tools</h2></div><p>Start with the tool your teacher names for the workshop. You don’t need to install everything here.</p></div>
+    ${trainingToolGroups.map(group=>`<section class="training-tool-group"><h3>${esc(group.title)}</h3><p>${esc(group.goal)}</p><div class="learning-tool-suggestions">${suggestedLearningWebsites.filter(item=>item.group===group.id).map(tool=>learningToolCardLink({tool,href:tool.url},tool.title,true)).join('')}</div></section>`).join('')}
+  </section>`;
+}
+function trainingToolSuggestions(){
+  return `<details class="training-tool-picker"><summary>Suggested software &amp; tools</summary><p class="hint">Pick a tool to fill in the title and website. Then choose who can see it.</p>
+    ${trainingToolGroups.map(group=>`<details class="training-tool-group"><summary>${esc(group.title)}</summary><div class="learning-tool-suggestions">${suggestedLearningWebsites.map((item,i)=>item.group===group.id?`<button type="button" class="learning-tool-card" data-action="learningWebsiteSuggestion" data-index="${i}" aria-label="${esc('Use link for '+item.title)}">${learningToolCardContent(item,item.url)}</button>`:'').join('')}</div></details>`).join('')}</details>`;
 }
 function learningResourceLink(value,label){
   const href=cleanUrl(value);
@@ -2579,9 +2610,7 @@ function learningMaterialEditor(courseId='',source='upload'){
       <div class="field" data-learning-source-panel="website"${website?'':' hidden'}>
         <label for="external_url">Website URL</label><input id="external_url" name="external_url" type="url" maxlength="2000" placeholder="https://example.com/lesson" aria-describedby="websiteLinkHint" ${website?'required':'disabled'}>
         <p class="hint" id="websiteLinkHint">Paste an HTTPS link. Students will open the website in a new tab.</p>
-        <details><summary>Suggested Electronics &amp; Robotics tools</summary><div class="learning-tool-suggestions">
-          ${suggestedLearningWebsites.map((item,i)=>`<button type="button" class="learning-tool-card" data-action="learningWebsiteSuggestion" data-index="${i}" aria-label="${esc('Use link for '+item.title)}">${learningToolCardContent(item,item.url)}</button>`).join('')}
-        </div></details>
+        ${trainingToolSuggestions()}
       </div>
       ${field('Title','title')}
       <div class="field"><label for="kind">Type</label><select id="kind" name="kind"><option value="slides">Slides</option><option value="notes">Notes</option><option value="worksheet">Worksheet</option><option value="guide" ${website?'selected':''}>Guide</option><option value="video" ${upload?'disabled hidden':''}>Video</option></select></div>
@@ -3567,7 +3596,7 @@ function actions(e) {
     return;
   }
   if(action==='courseView'&&clubAccess()){
-    const view=el.dataset.view;if(!['mine','explore'].includes(view))return;
+    const view=el.dataset.view;if(!['mine','explore','tools'].includes(view))return;
     courseView=view;render();
     document.querySelector(`.course-view-button[data-view="${view}"]`)?.focus();
     return;

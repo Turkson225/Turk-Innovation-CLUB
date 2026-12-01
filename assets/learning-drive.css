@@ -65,6 +65,12 @@
   border-radius: 13px;
 }
 
+.learning-tool-mark {
+  color: var(--deep);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
 .learning-tool-name {
   color: var(--ink);
   font-size: 1rem;
@@ -91,6 +97,40 @@
 
 .learning-tool-suggestions .learning-tool-card {
   inline-size: 100%;
+}
+
+.learning-tool-use {
+  color: var(--muted);
+  max-inline-size: 28ch;
+  font-size: .88rem;
+  line-height: 1.4;
+  margin-block-start: .25rem;
+}
+
+.training-tool-group + .training-tool-group {
+  margin-block-start: 1.25rem;
+}
+
+.training-tool-library .training-tool-group > :is(h3, p) {
+  margin: 0 0 .35rem;
+}
+
+.training-tool-library .training-tool-group > p {
+  color: var(--muted);
+}
+
+.training-tool-library .learning-tool-suggestions {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+}
+
+.training-tool-picker summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: .3rem;
+}
+
+.training-tool-picker .training-tool-group + .training-tool-group {
+  margin-block-start: .4rem;
 }
 
 .learning-row.learning-row-tool {
