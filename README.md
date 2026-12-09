@@ -723,3 +723,23 @@ work from **Administration → Chapter control centre**. Chapter officers open
 [chapter operations migration](supabase/migrations/20261119000000_chapter_operations.sql)
 after the university chapters migration. See the [activation and operations guide](docs/chapter_operations.md)
 for role permissions, metrics definitions and pilot checks.
+
+
+### Member org chart
+
+Use **Members → Org chart** to browse leads, direct reports and people who share
+the same lead. Select a person to open their profile or start a direct message.
+The chart displays only approved accounts with club-visible profiles, and is
+available only to approved club accounts other than investors. It starts empty.
+
+For an existing Supabase project, run the whole
+[`20261209000000_member_org_chart.sql`](supabase/migrations/20261209000000_member_org_chart.sql)
+migration once in SQL Editor. The migration adds reporting lines without
+changing any existing account or permission. Do not rerun the legacy baseline.
+
+Administrators can open **Edit chart**, search for the member and their lead,
+and save. To add someone at the top of the chart, choose **Set as top level**.
+If an administrator is asked to verify their authenticator, verify it and open
+the editor again. To remove a lead from the chart, move their direct reports
+first. A profile set to Private is hidden from the chart, and any visible
+reports remain browsable without exposing their private lead.
