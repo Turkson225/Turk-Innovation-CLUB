@@ -1,5 +1,5 @@
 // Route catalogue and capability checks shared by navigation and search.
-export const pages = ['chapters','chapter-admin','chapter-offices','space-map','avatar-studio','getting-started','system-health','data-center','shop','cart','orders','order-desk','shop-admin','role-updates','classroom','meeting-room','project-board','home','about','founders','investors','investor-portal','admin','privacy','application','applications','moderation','notifications','members','messages','feed','channels','library','news','projects','inventory','finance','finance-review','finance-reports','officers','office','discussions','courses','teaching','events','calendar','announcements','founder-room'];
+export const pages = ['chapters','chapter-admin','chapter-offices','space-map','avatar-studio','getting-started','system-health','data-center','shop','cart','orders','order-desk','shop-admin','role-updates','classroom','meeting-room','project-board','home','about','founders','investors','investor-portal','admin','privacy','application','applications','moderation','notifications','members','org-chart','messages','feed','channels','library','news','projects','inventory','finance','finance-review','finance-reports','officers','office','discussions','courses','teaching','events','calendar','announcements','founder-room'];
 export const workspacePageInfo={
   'chapter-admin':{title:'Chapter control centre',section:'Administration',aliases:'University campuses chapter leadership management metrics'},
   'chapter-offices':{title:'My chapter offices',section:'Your workspace',aliases:'Chapter assignments office tasks coordinator secretary treasurer'},
@@ -30,6 +30,7 @@ export const workspacePageInfo={
   moderation:{title:'Moderation',section:'Administration'},
   notifications:{title:'Notifications',section:'Your workspace',aliases:'Inbox alerts mentions replies'},
   members:{title:'Members',section:'Community',aliases:'Profiles people'},
+  'org-chart':{title:'Org chart',section:'Community',aliases:'Member directory reporting lines leads direct reports'},
   messages:{title:'Direct messages',section:'Your workspace',aliases:'Messages DM private chat'},
   feed:{title:'Member feed',section:'Community',aliases:'Activity feed posts'},
   channels:{title:'Team chat',section:'Community',aliases:'Channels group chat'},

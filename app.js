@@ -5,6 +5,7 @@ import {createDataCenter} from './assets/space-data-center.js';
 import {createAuthPersistence} from './auth-session.js';
 import {createChapterWorkspace} from './space-chapters.js';
 import {createChapterOperations} from './chapter-operations.js';
+import {createSpaceOrgChart} from './assets/space-org-chart.js';
 import {googleDriveMaterial} from './assets/learning-drive.js?v=space-drive-folder-20261122';
 import {renderSpaceHome,selectSpaceHomeTab,spaceHomeKeyboardTarget} from './assets/space-home.js';
 
@@ -20,7 +21,7 @@ let accountNavigationPending=false;
 const {authTabStorage,authBrowserStorage,authBaseStorageKey,separateAccountMarker,separateAccountTab,separateSessionKey,authStorageKey,authPersistentStorage,SIGNED_OUT_KEY,clearSavedAuthTokens,migrateSavedAuth,clearTabEntries}=createAuthPersistence({cfg,configured,startupAuthCallback,startupRecovery,navigationPending:()=>accountNavigationPending});
 const db = configured && !startupRecovery ? createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, storageKey:authStorageKey, storage:authPersistentStorage, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 let commerce=null,certification=null,mobileWorkspace=null,guidance=null,memberWall=null,bento=null,cardSwap=null,memberId=null,sharedGlow=null,avatarStudio=null,spaceMap=null,metrics=null,analytics=null;
-let adminSecurity=null,chapters=null,chapterOps=null,dataCenter=null;
+let adminSecurity=null,chapters=null,chapterOps=null,dataCenter=null,orgChart=null;
 let sessionEnding=false,sessionSignOutPromise=null;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1184,7 +1185,7 @@ async function signedIn(newSession,showWelcome=false) {
   session=newSession;commerce?.reset();certification?.reset();
   officerReady=false;officerAccessChecked=false;ownOfficerRoles=[];financeAdminReady=false;financeReport=null;financeReportRows=[];financeReportError='';
   learningChoicesReady=false;learningHubReady=false;ownLearningTracks=[];teachingStudentSearch='';teachingStudentTrack='all';teachingStudentPage=0;
-  resetMemberDirectory();
+  resetMemberDirectory();orgChart?.reset();
   me=null;cache={};applicationAnswersReady=false;workspaceLoading=!!session;workspaceHydrating=!!session;workspaceLoadError='';
   if(spaceHomeOwner!==session?.user.id){spaceHomeOwner=session?.user.id;spaceHomeSection='overview';}
   communityReady=false;enhancedReady=false;feedReady=false;dmReady=false;mediaReady=false;avatarReady=false;roleReady=false;learningReady=false;courseReady=false;coursePlanningReady=false;courseLifecycleReady=false;courseSeenReady=false;teacherProfileReady=false;teacherProfile=null;privacyReady=false;inventoryReady=false;inventoryCatalogReady=false;financeReady=false;financeApprovalsReady=false;mediaUrls.clear();
@@ -1443,6 +1444,7 @@ function route() {
   const requested=location.hash.slice(1).split('/')[0] || 'home';page=pages.includes(requested)?requested:'home';
   if(page==='classroom'&&!location.hash.slice(1).split('/')[1]&&!activeCourseId){page='courses';history.replaceState(null,'','#courses');}
   if(page==='project-board'&&!location.hash.slice(1).split('/')[1]&&!activeProject){page='projects';history.replaceState(null,'','#projects');}
+  if(page==='org-chart'&&session&&authReady&&!clubAccess()){page='home';history.replaceState(null,'','#home');}
   if(['space-map','avatar-studio'].includes(page)&&$('#modal')?.open)close();
   if(learningSelectionRequired()&&!['courses','privacy','application','role-updates','notifications','shop','cart','orders','getting-started','chapter-offices'].includes(page)){page='courses';history.replaceState(null,'','#courses');}
   if(page==='classroom'){const [,id,tab]=location.hash.slice(1).split('/');if(id&&id!==activeCourseId){classroomPeoplePage=0;classroomProjectPage=0;classroomWorkPage=0;classroomTaskPage=0;advancedClassPage=0;advancedSessionPage=0;}activeCourseId=id||activeCourseId;classroomView=classroomTabAliases[tab]||(['overview','learn','work','sessions','students','certificates'].includes(tab)?tab:'overview');}
@@ -1483,6 +1485,8 @@ function route() {
   if(!networkOffline()&&page==='messages'&&dmReady){if(dmInboxReady)void loadDmInbox().then(()=>{if(page==='messages'&&!activePeerId)render();});if(activePeerId)void loadDmThread();}
 }
 function render() {
+  if(page!=='org-chart'||!clubAccess()||adminSecurity?.blocked)orgChart?.connect(null);
+  const retainedOrgChart=page==='org-chart'&&clubAccess()?$('#spaceOrgChart'):null;
   chapters?.sync();chapterOps?.sync();dataCenter?.sync();
   updateNetworkStatus();
   const ownProfile=$('#myProfileLink');if(ownProfile&&session?.user.id)ownProfile.href='#members/'+session.user.id;
@@ -1532,9 +1536,13 @@ function render() {
   if(session&&approved()&&load&&!load.hadData&&['loading','offline','error'].includes(load.status)&&!learningSelectionRequired()){
     analytics?.sync(null);metrics?.sync(null);spaceMap?.sync(null);avatarStudio?.sync(null);sharedGlow?.sync(null);window.SpaceChatWaves?.sync(null);memberWall?.sync(null);bento?.sync(null);cardSwap?.sync(null);$('#content').classList.remove('dm-view');$('#content').innerHTML=workspaceSkeleton(page,{slow:load.slow,error:load.status==='error'});return;
   }
-  const views={'data-center':()=>dataCenter.view(),chapters:()=>chapters.view(),'chapter-admin':()=>chapterOps.view(),'chapter-offices':()=>chapterOps.view(),'space-map':()=>spaceMap?.view()||head('COMMUNITY','SPACE Map','Reload SPACE to open the map.'),'avatar-studio':()=>avatarStudio?.view()||head('YOUR SPACE','Avatar studio','Reload SPACE to open the studio.'),'getting-started':()=>guidance?.welcome()||head('WELCOME','Getting started','Reload SPACE to open your welcome guide.'),'system-health':()=>admin()?(guidance?.healthView()||head('ADMINISTRATION','System health','Reload SPACE to open the checks.')):'',...Object.fromEntries(['shop','cart','orders','order-desk','shop-admin','role-updates'].map(name=>[name,()=>commerce?commerce.render(name):head('WORKSPACE','Please reload SPACE','The shop and role update tools could not download. Check your connection and reload.')])),classroom:classroomWorkspace,'meeting-room':advancedMeetingWorkspace,'project-board':advancedProjectWorkspace,home,about,founders,investors,'investor-portal':investorPortal,admin:adminDashboard,privacy,application,applications,moderation,notifications,members,messages,feed,channels,library,news,projects,inventory,finance,'finance-review':financeReview,'finance-reports':financeReportsPage,officers:officersPage,office:officePage,discussions,courses,teaching,events,calendar:calendarPage,announcements,'founder-room':founderRoom};
+  const views={'data-center':()=>dataCenter.view(),chapters:()=>chapters.view(),'chapter-admin':()=>chapterOps.view(),'chapter-offices':()=>chapterOps.view(),'space-map':()=>spaceMap?.view()||head('COMMUNITY','SPACE Map','Reload SPACE to open the map.'),'avatar-studio':()=>avatarStudio?.view()||head('YOUR SPACE','Avatar studio','Reload SPACE to open the studio.'),'getting-started':()=>guidance?.welcome()||head('WELCOME','Getting started','Reload SPACE to open your welcome guide.'),'system-health':()=>admin()?(guidance?.healthView()||head('ADMINISTRATION','System health','Reload SPACE to open the checks.')):'',...Object.fromEntries(['shop','cart','orders','order-desk','shop-admin','role-updates'].map(name=>[name,()=>commerce?commerce.render(name):head('WORKSPACE','Please reload SPACE','The shop and role update tools could not download. Check your connection and reload.')])),classroom:classroomWorkspace,'meeting-room':advancedMeetingWorkspace,'project-board':advancedProjectWorkspace,home,about,founders,investors,'investor-portal':investorPortal,admin:adminDashboard,privacy,application,applications,moderation,notifications,members,'org-chart':orgChartPage,messages,feed,channels,library,news,projects,inventory,finance,'finance-review':financeReview,'finance-reports':financeReportsPage,officers:officersPage,office:officePage,discussions,courses,teaching,events,calendar:calendarPage,announcements,'founder-room':founderRoom};
   $('#content').classList.toggle('dm-view',page==='messages');
   $('#content').innerHTML=(!compactHome&&advancedReady&&advancedLoadError&&page!=='classroom'?`<div class="notice">${esc(advancedLoadError)} <button class="text-button" data-action="spaceReload">Reload workspace</button></div>`:'')+(page==='home'&&!compactHome?(guidance?.banner()||''):'')+(page==='admin'?'<a class="admin-order-shortcut" href="#order-desk"><strong>Orders &amp; fulfilment</strong><span>Process new purchases, update status and send receipts →</span></a>':'')+views[page]();
+  if(page==='org-chart'&&$('#spaceOrgChart')){
+    if(retainedOrgChart)$('#spaceOrgChart').replaceWith(retainedOrgChart);
+    orgChart?.connect($('#spaceOrgChart'));
+  }
   if(homeFocus?.homeTab)$('#space-home-tab-'+homeFocus.homeTab)?.focus({preventScroll:true});
   if(homeFocus?.homeCard)$('#content .space-home-panel:not([hidden]) [data-home-card="'+homeFocus.homeCard+'"]')?.focus({preventScroll:true});
   metrics?.sync($('#content'));
@@ -1838,16 +1846,24 @@ function memberProfileCompletion(){
   return {fields,done,percent:fields.length?Math.round(done/fields.length*100):100};
 }
 function memberWallItem(p){return {id:p.id,name:memberDisplayName(p),role:p.role,detail:memberSkills(p)[0]||p.headline||p.programme||'SPACE member',online:memberOnline(p),image:mediaUrl(p.avatar_path)};}
+function memberDirectoryNavigation(current){
+  return `<nav class="space-directory-pages" aria-label="Member directory views"><a href="#members" ${current==='members'?'aria-current="page"':''}>People</a><a href="#org-chart" ${current==='org-chart'?'aria-current="page"':''}>Org chart</a></nav>`;
+}
+function orgChartPage(){
+  if(!clubAccess())return empty('Member access required','Sign in with an approved club account to see the org chart.');
+  return head('COMMUNITY','Org chart','See who leads a team and where each person fits.')+memberDirectoryNavigation('org-chart')+'<div class="space-org" id="spaceOrgChart"></div>';
+}
 function members(){
   if(!clubAccess())return empty('Member access required','Sign in with an approved club account to explore members.');
   ensureMemberDirectory();
-  if(memberRemote.error&&!memberRemote.ready)return head('COMMUNITY','People make SPACE.','Find a collaborator, meet a mentor, or start a good conversation.')+`<div class="notice" role="alert">${esc(memberRemote.error)} <button class="text-button" data-action="memberReload">Try again</button></div>`;
+  if(memberRemote.error&&!memberRemote.ready)return head('COMMUNITY','People make SPACE.','Find a collaborator, meet a mentor, or start a good conversation.')+memberDirectoryNavigation('members')+`<div class="notice" role="alert">${esc(memberRemote.error)} <button class="text-button" data-action="memberReload">Try again</button></div>`;
   const people=directoryPeople(),results=directoryResults(),skills=directorySkillCounts(people),stats=memberRemote.ready?memberRemote.stats:null,peopleTotal=stats?.all??people.length,total=memberRemote.ready?memberRemote.total:results.length,online=stats?.online??people.filter(memberOnline).length,newCount=stats?.new??people.filter(memberNew).length,saved=stats?.saved??people.filter(p=>memberSavedIds.has(p.id)).length,shared=stats?.shared??people.filter(p=>memberSharedSkills(p).length).length,completion=memberProfileCompletion();
   memberDirectoryPage=Math.min(memberDirectoryPage,Math.max(0,Math.ceil(total/memberPageSize)-1));
   const start=memberDirectoryPage*memberPageSize,visible=memberRemote.ready?results:results.slice(start,start+memberPageSize),invite=(cache.founder_invites||[]).find(i=>i.email===session?.user.email?.toLowerCase()&&!i.accepted_at);
   const tabs=[['all','Everyone',peopleTotal],['shared','Shared interests',shared],['new','New here',newCount],['saved','Saved',saved]];
   return `${head('COMMUNITY','People make SPACE.','Find a collaborator, meet a mentor, or start a good conversation.',`<div class="profile-buttons">${button('Edit my profile','profileForm','button-outline')}<a class="button button-outline" href="#avatar-studio">Avatar studio</a><a class="button button-outline" href="#space-map">SPACE Map</a><a class="button button-outline" href="#privacy">Privacy</a></div>`)}
   ${invite?`<div class="founder-invite-banner"><div><span class="eyebrow">FOUNDER INVITATION</span><h3>You’ve been invited to the founding team.</h3><p>Accept with your verified account to open founder meetings and planning.</p></div>${button('Accept invitation','acceptFounder')}</div>`:''}
+  ${memberDirectoryNavigation('members')}
   <section class="member-directory" aria-label="Member directory">
     <div class="member-directory-intro"><div><span class="eyebrow">YOUR COMMUNITY</span><h2>A little curiosity.<br>A great connection.</h2><p>Explore the people and interests behind the builds.</p><div class="member-intro-stats"><span><strong>${peopleTotal}</strong> visible members</span><button type="button" data-action="memberPresence" data-presence="online"><i aria-hidden="true"></i><strong>${online}</strong> online now</button></div></div><div class="member-intro-actions"><span class="member-spark" aria-hidden="true">${memberDirectoryIcon('spark')}</span><strong>Make room for someone new.</strong><p>Discover a member from your current results.</p><button type="button" class="button" data-action="memberDiscover" ${results.some(p=>p.id!==session?.user.id)?'':'disabled'}>${memberDirectoryIcon('spark')} Meet a member</button></div></div>
     ${completion.percent<100?`<aside class="member-completion"><div class="member-completion-ring" style="--completion:${completion.percent}%" aria-hidden="true"><span>${completion.percent}%</span></div><div><strong>Let your profile introduce you.</strong><p>Add ${completion.fields.filter(([,ready])=>!ready).map(([label])=>label.toLowerCase()).join(', ')} to help people find common ground.</p></div><button type="button" data-action="memberCompletion">Finish my profile ${memberDirectoryIcon('arrow')}</button></aside>`:''}
@@ -5226,6 +5242,11 @@ dataCenter=createDataCenter({
 dataCenter.bind(document);
 chapters=createChapterWorkspace({db,esc,head,render,modal,close,show,fail,deadline:requestWithDeadline,missing:schemaUnavailable,
  get:()=>{const slug=location.hash.slice(1).split('/')[1]||'';return {page,id:session?.user.id,generation:authGeneration,admin:admin(),allowed:!sessionEnding&&!workspaceHydrating&&!workspaceLoading&&!workspaceLoadError&&clubAccess(),slug:/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)&&slug.length<=48?slug:''};}
+});
+orgChart=createSpaceOrgChart({
+  get:()=>({id:session?.user.id,generation:authGeneration,allowed:page==='org-chart'&&clubAccess()&&!adminSecurity?.blocked,admin:admin(),dm:dmReady}),
+  call:async(name,args)=>{const {data,error}=await requestWithDeadline(()=>db.rpc(name,args),10000,'Org chart request timed out. Try again.');if(error)throw error;return data;},
+  esc,photo:mediaUrl,hydrate:hydrateMedia,missing:schemaUnavailable,reauth:()=>{void adminSecurity?.check(me,{force:true});}
 });
 chapterOps=createChapterOperations({db,esc,head,render,modal,close,show,fail,deadline:requestWithDeadline,missing:schemaUnavailable,
  get:()=>{const target=location.hash.slice(1).split('/')[1]||'';return {page,id:session?.user.id,generation:authGeneration,admin:admin(),allowed:!sessionEnding&&!workspaceHydrating&&!workspaceLoading&&!workspaceLoadError&&clubAccess(),chapter:memberProfileId(target)?target:''};}
